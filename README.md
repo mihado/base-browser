@@ -50,7 +50,7 @@ An agent presenting a page for review leaves it in its `review` session and stop
 
 ## Decisions
 
-- **One browser per VM, not a shared service.** The dev server is on `127.0.0.1` beside it (HMR, localhost cookies and OAuth callbacks just work), the browser's lifetime matches the VM's, and the lease is "port 9222 on this VM". Cost: one dashboard URL per VM. The connection is a CDP endpoint either way, so moving to a central service later is a config change for agents.
+- **One browser per VM, not a shared service.** The dev server is on the same machine, reached at the origin it already trusts, usually `localhost` (HMR, localhost cookies and OAuth callbacks just work), the browser's lifetime matches the VM's, and the lease is "port 9222 on this VM". Cost: one dashboard URL per VM. The connection is a CDP endpoint either way, so moving to a central service later is a config change for agents.
 - **systemd owns Chrome, not either CLI.** Processes an agent starts die with its session; CLI daemons have idle timeouts. systemd gives restart on crash, start at boot (linger), journald logs, and exactly one dashboard. The Makefile is the interface on top.
 - **Three units.** `chrome` (with `Upholds=attach`, so a crash re-attaches the dashboard session), `attach` (a standing `playwright-cli attach`; attached sessions never idle out), `show` (the dashboard; retries until its bind address exists at boot).
 - **Chrome flags:** `--headless=new`, CDP on loopback, a persistent `--user-data-dir`, `--disable-renderer-backgrounding` (agent-browser's advice for a browser it did not launch: hidden pinned tabs otherwise run timers at about one per second).
