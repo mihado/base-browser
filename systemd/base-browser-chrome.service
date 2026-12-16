@@ -6,6 +6,7 @@ Upholds=base-browser-attach.service
 
 [Service]
 # CDP is full control of the browser with no auth: never bind it beyond loopback.
+# --disable-renderer-backgrounding: otherwise agents' hidden pinned tabs run timers at ~1/s.
 ExecStart=@CHROME@ --headless=new \
   --remote-debugging-address=127.0.0.1 --remote-debugging-port=@CDP_PORT@ \
   --user-data-dir=@PROFILE_DIR@ \
