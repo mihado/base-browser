@@ -1,0 +1,63 @@
+# base-browser
+
+One long-lived headless Chrome per dev VM. Agents drive it, you watch and take over from a dashboard, and it keeps running when everyone disconnects: tmux for browsers. Clone it onto a VM, `make install`, paste [the agent instructions](docs/dev-repo-agents.md) into each dev repo.
+
+Status: **in use on one VM**. Tools assessed along the way live in [references.md](references.md); read it before proposing a different one. Measurements behind these decisions: [survey/2026-12-16.md](survey/2026-12-16.md). The earlier shared-pool design is [deferred](docs/deferred-shared-pool.md).
+
+## Layers
+
+| Layer | Tool | Job |
+| --- | --- | --- |
+| Browser | Chrome under a systemd user unit | Long-lived, restarts on crash, starts at boot. CDP on `127.0.0.1:9222` only. Profile (logins) at `~/.local/state/base-browser/profile`. |
+| Human view | [playwright-cli](https://github.com/microsoft/playwright-cli) `show` | Dashboard with live screencast and takeover, plus one standing attached session so the dashboard can see Chrome. Infrastructure only: agents never use it. |
+| Agent hands | [agent-browser](https://github.com/vercel-labs/agent-browser) | Interactive actions, snapshots, diffs. Configured VM-wide (`~/.agent-browser/config.json`: `cdp`, `pinTab`) so every session gets its own tab in the shared Chrome with no flags. |
+| Repeatable checks | Playwright Test | E2E and regression tests, in each dev repo. They launch their own browser, not this one. |
+
+Rule of thumb: if an agent is looking at the page, agent-browser; if code is checking the page, a Playwright test.
+
+## Install on a VM
+
+Needs Linux with systemd ≥ 249 (`Upholds=`), Node, curl, and a Chrome or Chromium (`make chrome` downloads Playwright's when there is none).
+
+```bash
+git clone git@github.com:mihado/base-browser.git ~/base-browser && cd ~/base-browser
+cp .env.example .env    # optional: PUBLIC_HOST=<vm dns name>, BIND_HOST=127.0.0.1, ports
+make install            # pinned CLIs, units, agent-browser config, linger; ends with `make status`
+```
+
+Re-run `make install` after changing `.env`, pulling this repo, or upgrading Node (the units record Node's path). It links two commands into `~/.local/bin`: `agent-browser`, and `base-browser`, which runs this Makefile from any directory.
+
+| Command | Does |
+| --- | --- |
+| `base-browser status` | Units, CDP and dashboard health; non-zero exit if anything is down |
+| `base-browser url` | Dashboard URL with its token (the token changes on every restart) |
+| `base-browser tidy` | Close every tab except the dashboard's blank one |
+| `base-browser logs` / `restart` / `uninstall` | journald logs; restart all three units; remove units and config, keep the profile |
+
+## Watching and taking over
+
+Open `base-browser url` from your Mac or phone. Pick a tab in the left pane and press the lock icon to enable interactive mode: mouse, keyboard, URL bar, back and reload all drive the real tab the agent is using. With `BIND_HOST=127.0.0.1`, tunnel first: `ssh -NT -L 9223:localhost:9223 <vm>`.
+
+An agent presenting a page for review leaves it in its `review` session and stops touching it until you say resume ([the convention](docs/dev-repo-agents.md#presenting-a-ui-for-review)). Nothing technical stops an agent typing while you do; the convention is the lock.
+
+## Security
+
+- **CDP never leaves loopback.** It is full control with no auth: cookies, JS on any origin, `file://`. Agents run on the same VM, so nothing else needs it.
+- **The dashboard has no real auth.** `/` redirects any client to the tokenized path, and the `Host` header is not checked. Whoever reaches the port can drive the browser with your dev logins. The bind address is the only control.
+- **Default: bind the VM's VLAN address.** Fine on a dev VLAN running only your own work; run untrusted work (agents on unknown repos or the open web) in the DMZ VLAN, because an agent on another dev VM can reach this port too. The residual risk is DNS rebinding from a page open in your own desktop browser. Tighter options, in order: a firewall rule allowing the port from your Mac and phone only, or `BIND_HOST=127.0.0.1` plus SSH tunnels.
+
+## Decisions
+
+- **One browser per VM, not a shared service.** The dev server is on `127.0.0.1` beside it (HMR, localhost cookies and OAuth callbacks just work), the browser's lifetime matches the VM's, and the lease is "port 9222 on this VM". Cost: one dashboard URL per VM. The connection is a CDP endpoint either way, so moving to a central service later is a config change for agents.
+- **systemd owns Chrome, not either CLI.** Processes an agent starts die with its session; CLI daemons have idle timeouts. systemd gives restart on crash, start at boot (linger), journald logs, and exactly one dashboard. The Makefile is the interface on top.
+- **Three units.** `chrome` (with `Upholds=attach`, so a crash re-attaches the dashboard session), `attach` (a standing `playwright-cli attach`; attached sessions never idle out), `show` (the dashboard; retries until its bind address exists at boot).
+- **Chrome flags:** `--headless=new`, CDP on loopback, a persistent `--user-data-dir`, `--disable-renderer-backgrounding` (agent-browser's advice for a browser it did not launch: hidden pinned tabs otherwise run timers at about one per second).
+- **Pinned CLI versions** in `package.json` (`@playwright/cli` 0.1.26, `agent-browser` 0.45.1): both are 0.x and move fast.
+
+## Known issues
+
+- **`tab_gone` after reusing a session name.** After `tab close` + `close`, agent-browser 0.45.1 keeps the dead tab's id and the next `open` under that name fails; Chrome restarts and `tidy` do the same. Recovery is `tab new <url>`. The dev-repo convention avoids the first case by finishing with `close` only, so each session name keeps one tab.
+- **Logins need ~30 s to reach disk.** A Chrome restart right after a login loses it.
+- **One dashboard per user**, listing every playwright-cli session the user runs. A second `show` exits saying the dashboard is running.
+- **agent-browser warns when Chrome is behind stable.** Update the VM's Chrome (`apt upgrade`), then `base-browser restart`.
+- **Not yet tried:** `show --annotate` for design feedback, and the agent-browser stream for a phone-friendly viewer.

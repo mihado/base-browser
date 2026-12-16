@@ -1,0 +1,24 @@
+# Snippet for dev repos
+
+Paste the section below into a dev repo's `AGENTS.md` (or `CLAUDE.md`). It assumes base-browser is installed on the VM (`base-browser status` answers). Why each rule exists: [README](../README.md) and [survey/2026-12-16.md](../survey/2026-12-16.md).
+
+---
+
+## Browser
+
+This VM runs one shared headless Chrome (base-browser). Drive it with `agent-browser`, which is already configured to connect to it, one pinned tab per session.
+
+- Do not launch a browser, install Playwright browsers, or use `playwright-cli`; those belong to base-browser. Do not start or stop Chrome yourself. If the browser misbehaves, run `base-browser status` and report what it says.
+- Always pass `--session <name>`; without it every agent shares one tab. Use `main` for your own work, `review` for a page shown to the human, and `sub-<task>` for each subagent. The same name gets the same tab next time.
+- The dev server is on this machine: open `http://127.0.0.1:<port>` directly.
+- Start with `agent-browser --session <name> open <url>`. Finish with `agent-browser --session <name> close`, which keeps the tab for the next run. Never run `close --all` or `tab <ref>` on another session's tab: they belong to other agents.
+- If a command fails with `tab_gone` (Chrome restarted or someone tidied tabs), run `agent-browser --session <name> tab new <url>` and carry on.
+- To check a UI change: `snapshot -i` before, `diff snapshot` after; report its summary. `diff screenshot --baseline <file>` confirms that something visual changed, but its percentage overstates layout shifts. `diff url <a> <b>` navigates the current tab, so run it only in its own session (`--session diff`), never in `review`.
+- Logins persist across Chrome restarts once Chrome has flushed them, about 30 seconds after login.
+- E2E tests (Playwright Test) launch their own browser; never point them at the shared Chrome on port 9222.
+
+### Presenting a UI for review
+
+1. `agent-browser --session review open <url>`, then navigate to the exact state to review. If the page must keep running while hidden (HMR, animations, polling), run `agent-browser --session review tab keep live`.
+2. Report: the dashboard link from `base-browser url`, the page and state, and what changed (the `diff snapshot` summary when you have one).
+3. Stop using the `review` session until the human says to resume: no navigation, reload, or input there. The human takes control in the dashboard by selecting the tab and enabling interactive mode.
