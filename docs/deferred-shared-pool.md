@@ -1,15 +1,15 @@
-# base-browser
+# Deferred: shared Chromium pool
 
-One warm Chromium pool for the dev network. Every project and worktree requests browsers here instead of installing headless Chrome locally — verifier gates get a browser with zero local setup.
+**Deferred 2026-12-16 — no real use case yet.** Dev work runs one browser per VM instead; see the [README](../README.md) and [survey/2026-12-16.md](../survey/2026-12-16.md). This was the README before that decision, kept as written so the reasoning survives. Revisit when a verification gate needs browsers that no single VM should host, or when per-VM Chrome memory starts to hurt.
 
-Status: **WIP design.** Decisions below are recorded; the service is not yet deployed. Open questions are marked `TBD`. Tools assessed along the way — adopted, contenders, rejected with reasons — live in references.md; read it before proposing a different one. The measurements behind them: [survey/2026-10-23.md](survey/2026-10-23.md).
+Original design: one warm Chromium pool for the dev network. Every project and worktree requests browsers here instead of installing headless Chrome locally — verifier gates get a browser with zero local setup. Decisions below were recorded; the service was never deployed. Tools assessed along the way live in [references.md](../references.md). The measurements behind them: [survey/2026-10-23.md](../survey/2026-10-23.md).
 
 ## Decisions
 
 - **Engine: Chromium, Playwright-driven.** Firefox deferred — gates verify our own work, where a second engine buys nothing. (If that changes, Playwright's own Firefox build through this same pattern, not a second platform.)
 - **Server: a pool of official Playwright Chromium containers** (`mcr.microsoft.com/playwright`, pinned) — **one container per session, recycled after each session.** A small orchestrator of ours handles lease, health, recycle, limits and reaping; no vendor ships that. Session state is saved and restored with `storageState`, a proxy is set per context, and Steel's anti-bot defaults are copied across (a browser UA, `--disable-blink-features=AutomationControlled`, no `--enable-automation`, headful under Xvfb where a site needs it).
-- **Escalation for hostile sites: [camofox-browser](https://github.com/jo-inc/camofox-browser)** (MIT; Camoufox/Firefox behind REST) — for a source that only yields to a Firefox-class fingerprint. Run it with `CAMOFOX_ACCESS_KEY` set and its crash telemetry off (`CAMOFOX_CRASH_REPORT_ENABLED=false`). Verdict: references.md.
-- **Steel rejected: single-session self-host.** Three parallel sessions kill the process and the API has no auth. Evidence, and the Playwright calls that replace its session API: [survey/2026-10-23.md](survey/2026-10-23.md).
+- **Escalation for hostile sites: [camofox-browser](https://github.com/jo-inc/camofox-browser)** (MIT; Camoufox/Firefox behind REST) — for a source that only yields to a Firefox-class fingerprint. Run it with `CAMOFOX_ACCESS_KEY` set and its crash telemetry off (`CAMOFOX_CRASH_REPORT_ENABLED=false`). Verdict: [references.md](../references.md).
+- **Steel rejected: single-session self-host.** Three parallel sessions kill the process and the API has no auth. Evidence, and the Playwright calls that replace its session API: [survey/2026-10-23.md](../survey/2026-10-23.md).
 - **Principle: reliable, boring primitives composed to do the work; a tool earns its place by evidence.**
 - **Topology: one dedicated, always-on VM on the private network.** 8 vCPU, 16 GB RAM, thin disk (stateless), static IP, start-at-boot, no ballooning. The gate must never share fate with a workstation or a box that powers down. It shares its host with the execution plane and initiates outbound HTTPS to tested URLs only.
 - **Clients: [`playwright-core`](https://github.com/microsoft/playwright) only** — protocol client, never `playwright install`. Endpoint from env, one context per run, `close()` in a `finally`, backoff on 429/503.
@@ -66,9 +66,9 @@ Rules that keep 20 worktrees honest:
 
 The pool serves browsers; what drives them stratifies by need, fastest first:
 
-1. **Deterministic Playwright** (`playwright-core`, `examples/verify.mjs`) — known-assertion gates. Zero model latency, zero token cost. Default choice.
+1. **Deterministic Playwright** (`playwright-core`; the example client and the Steel `docker-compose.yml` were removed with this deferral, see git history) — known-assertion gates. Zero model latency, zero token cost. Default choice.
 2. **Jev loop** (later, [jev-browser](https://github.com/Ying-Kai-Liao/jev-browser) blueprint) — planner LLM + ~300 ms typed decisions on DOM state for fast agentic flows. A local decision model removes the paid API.
-3. **[midscene](https://github.com/web-infra-dev/midscene)** (contender, MIT) — vision-driven actions and assertions on the same page, scoped to where DOM fails. Assessment in references.md.
+3. **[midscene](https://github.com/web-infra-dev/midscene)** (contender, MIT) — vision-driven actions and assertions on the same page, scoped to where DOM fails. Assessment in [references.md](../references.md).
 
 ## Open questions (TBD)
 
