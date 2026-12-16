@@ -4,6 +4,17 @@
 
 Original design: one warm Chromium pool for the dev network. Every project and worktree requests browsers here instead of installing headless Chrome locally — verifier gates get a browser with zero local setup. Decisions below were recorded; the service was never deployed. Tools assessed along the way live in [references.md](../references.md). The measurements behind them: [survey/2026-10-23.md](../survey/2026-10-23.md).
 
+## If it returns: one pool per trust class
+
+From [PR #1](https://github.com/mihado/base-browser/pull/1), closed unmerged with this deferral. Not decided; the shape to start from.
+
+- **Two instances of the same design, never mixed.** *Gate* verifies internal work: allowlisted internal origins through the edge, nothing else; consumers are verifier gates. *Lab* renders the open web and drives staging smoke, agent-harness trials, scraping, R&D and authorized red-team tools; egress is the public web plus the edge with per-purpose scoped tokens, never core-direct.
+- **Invariants per instance:** a dedicated always-on VM, thin stateless disk, start-at-boot, outbound-only except the client port. Instances never share a VM, a network zone, or a profile.
+- **Profiles:** the gate never uses a persistent profile; credentials reach it only through the client's HTTP layer at request time, never reachable by page JS. The lab may restore `storageState` for a session that must be signed in, kept per purpose and never shared across purposes.
+- **camofox-browser is lab-only**, never reachable from the gate.
+- **Targets are URLs.** Naming, DNS and proxying belong to whatever runs the target; placement specifics (VLANs, hosts, token names) live in the private inventory, never in this repo.
+- Open then: peak concurrency per instance, where the orchestrator lives (one for both or one each), one lab or two, token policy for non-public targets.
+
 ## Decisions
 
 - **Engine: Chromium, Playwright-driven.** Firefox deferred — gates verify our own work, where a second engine buys nothing. (If that changes, Playwright's own Firefox build through this same pattern, not a second platform.)

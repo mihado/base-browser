@@ -45,6 +45,8 @@ An agent presenting a page for review leaves it in its `review` session and stop
 - **CDP never leaves loopback.** It is full control with no auth: cookies, JS on any origin, `file://`. Agents run on the same VM, so nothing else needs it.
 - **The dashboard has no real auth.** `/` redirects any client to the tokenized path, and the `Host` header is not checked. Whoever reaches the port can drive the browser with your dev logins. The bind address is the only control.
 - **Default: bind the VM's VLAN address.** Fine on a dev VLAN running only your own work; run untrusted work (agents on unknown repos or the open web) in the DMZ VLAN, because an agent on another dev VM can reach this port too. The residual risk is DNS rebinding from a page open in your own desktop browser. Tighter options, in order: a firewall rule allowing the port from your Mac and phone only, or `BIND_HOST=127.0.0.1` plus SSH tunnels.
+- **The profile holds dev logins only.** Whoever reaches the dashboard drives the browser as you, so sign in to the apps you are developing and never to personal or production accounts.
+- **Trust classes never share a VM, a network zone, or a profile.** A DMZ VM runs its own kit with its own profile; never copy a dev VM's profile there. (Carried from the trust-class design in [PR #1](https://github.com/mihado/base-browser/pull/1).)
 
 ## Decisions
 
