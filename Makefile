@@ -19,13 +19,14 @@ UNITS       := base-browser-chrome.service base-browser-attach.service base-brow
 BIN         := $(CURDIR)/node_modules/.bin
 AB_CONFIG   := $(HOME)/.agent-browser/config.json
 
-.PHONY: help install check deps units agent-config linger chrome up down restart status url logs tidy uninstall
+.PHONY: help install check deps units agent-config linger chrome up down restart status url logs tidy tidy-all uninstall
 
 help:
 	@echo "make install    check, install pinned CLIs, install + start the systemd user units"
 	@echo "make status     units, CDP and dashboard health (non-zero exit if anything is down)"
 	@echo "make url        dashboard URL, token included"
-	@echo "make tidy       close every tab except the dashboard's blank one; agents recover with 'tab new'"
+	@echo "make tidy       close blank tabs no running agent session owns; safe while agents work"
+	@echo "make tidy-all   close every tab no running agent session owns (DRY=1 to list only)"
 	@echo "make up|down|restart|logs|uninstall"
 	@echo "make chrome     download Playwright's Chromium when the VM has no Chrome (uses sudo for deps)"
 
@@ -99,7 +100,10 @@ logs:
 	journalctl --user $(addprefix -u ,$(UNITS)) -n 100 --no-pager
 
 tidy:
-	@node -e 'const b="http://127.0.0.1:"+process.argv[1];(async()=>{let n=0;for(const t of await (await fetch(b+"/json/list")).json())if(t.type==="page"&&t.url!=="about:blank"){await fetch(b+"/json/close/"+t.id);n++}console.log("closed "+n+" tab(s)")})()' $(CDP_PORT)
+	@node bin/tidy.mjs $(CDP_PORT) $(if $(DRY),--dry-run)
+
+tidy-all:
+	@node bin/tidy.mjs $(CDP_PORT) --all $(if $(DRY),--dry-run)
 
 # Keeps the browser profile (logins) in $(PROFILE_DIR).
 uninstall:

@@ -31,7 +31,8 @@ Re-run `make install` after changing `.env`, pulling this repo, or upgrading Nod
 | --- | --- |
 | `base-browser status` | Units, CDP and dashboard health; non-zero exit if anything is down |
 | `base-browser url` | Dashboard URL with its token (the token changes on every restart) |
-| `base-browser tidy` | Close every tab except the dashboard's blank one |
+| `base-browser tidy` | Close blank tabs no running agent session owns; safe while agents work |
+| `base-browser tidy-all` | Close every tab no running agent session owns: finished sessions, recovery leftovers (`DRY=1` lists only) |
 | `base-browser logs` / `restart` / `uninstall` | journald logs; restart all three units; remove units and config, keep the profile |
 
 ## Watching and taking over
@@ -59,6 +60,7 @@ An agent presenting a page for review leaves it in its `review` session and stop
 ## Known issues
 
 - **`tab_gone` after reusing a session name.** After `tab close` + `close`, agent-browser 0.45.1 keeps the dead tab's id and the next `open` under that name fails; Chrome restarts and `tidy` do the same. Recovery is `tab new <url>`. The dev-repo convention avoids the first case by finishing with `close` only, so each session name keeps one tab.
+- **Tabs pile up.** `close` keeps a session's tab by design, `tab_gone` recovery binds a fresh tab and leaves the old one, a cancelled subagent never closes, and any command without `--session` gives the default session a tab: 9 tabs for about 4 live sessions after a day in base-stack. The snippet covers what agents can do; `tidy` and `tidy-all` clean the rest, closing only tabs whose session daemon is not running.
 - **Logins need ~30 s to reach disk.** A Chrome restart right after a login loses it.
 - **One dashboard per user**, listing every playwright-cli session the user runs. A second `show` exits saying the dashboard is running.
 - **agent-browser warns when Chrome is behind stable.** Update the VM's Chrome (`apt upgrade`), then `base-browser restart`.
