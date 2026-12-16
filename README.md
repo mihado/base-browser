@@ -18,7 +18,7 @@ Rule of thumb: if an agent is looking at the page, agent-browser; if code is che
 
 ## Install on a VM
 
-Needs Linux with systemd ≥ 249 (`Upholds=`), Node, curl, and a Chrome or Chromium (`make chrome` downloads Playwright's when there is none).
+Needs Linux with systemd ≥ 249 (`Upholds=`), Node, pnpm, curl, and a Chrome or Chromium (`make chrome` downloads Playwright's when there is none).
 
 ```bash
 git clone git@github.com:mihado/base-browser.git ~/base-browser && cd ~/base-browser
@@ -58,7 +58,7 @@ The dashboard groups every tab under one session and shows only titles and URLs;
 - **Four units.** `chrome` (with `Upholds=attach`, so a crash re-attaches the dashboard session), `attach` (a standing `playwright-cli attach`; attached sessions never idle out), `show` (the dashboard; retries until its bind address exists at boot), `tabs` (the tabs page).
 - **Ownership comes from agent-browser, not guesses.** The playwright-cli dashboard cannot be extended, so a separate page shows it. A tab's owner is the live session (daemon pid running) whose daemon reports it as its active tab (`/api/tabs` on the session's stream port), falling back to `<session>.target`. The daemon's URL follows the session's own commands but not navigation from outside it, so Chrome's URL differing from it means something else moved the tab. "Last navigation" is the `.target` file's time; agent-browser keeps no per-command activity record, and collecting one would mean holding every session's stream open.
 - **Chrome flags:** `--headless=new`, CDP on loopback, a persistent `--user-data-dir`, `--disable-renderer-backgrounding` (agent-browser's advice for a browser it did not launch: hidden pinned tabs otherwise run timers at about one per second).
-- **Pinned CLI versions** in `package.json` (`@playwright/cli` 0.1.26, `agent-browser` 0.45.1): both are 0.x and move fast.
+- **Pinned CLI versions** in `package.json`, installed with pnpm (`pnpm-lock.yaml`; `allowBuilds` lets agent-browser link its native binary) (`@playwright/cli` 0.1.26, `agent-browser` 0.45.1): both are 0.x and move fast.
 
 ## Known issues
 

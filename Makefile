@@ -38,13 +38,14 @@ install: check deps units agent-config linger
 
 check:
 	@command -v node >/dev/null || { echo "node not found" >&2; exit 1; }
+	@command -v pnpm >/dev/null || { echo "pnpm not found" >&2; exit 1; }
 	@command -v curl >/dev/null || { echo "curl not found" >&2; exit 1; }
 	@[ -n "$(CHROME)" ] || { echo "no Chrome/Chromium found: install one, run 'make chrome', or set CHROME=" >&2; exit 1; }
 	@[ -n "$(BIND_HOST)" ] || { echo "could not detect BIND_HOST; set it in .env" >&2; exit 1; }
 	@echo "chrome=$(CHROME) bind=$(BIND_HOST):$(DASHBOARD_PORT) cdp=127.0.0.1:$(CDP_PORT)"
 
 deps:
-	npm ci --no-audit --no-fund
+	pnpm install --frozen-lockfile
 
 units:
 	mkdir -p $(UNIT_DIR) $(PROFILE_DIR)
