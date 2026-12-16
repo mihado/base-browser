@@ -11,6 +11,7 @@ This VM runs one shared headless Chrome (base-browser). Drive it with `agent-bro
 - Do not launch a browser, install Playwright browsers, or use `playwright-cli`; those belong to base-browser. Do not start or stop Chrome yourself. If the browser misbehaves, run `base-browser status` and report what it says.
 - Always pass `--session <name>`; without it every agent shares one tab. Use `main` for your own work, `review` for a page shown to the human, and `sub-<task>` for each subagent. The same name gets the same tab next time.
 - Never run any command without `--session`, including `tab list`: the default session opens a tab of its own.
+- `base-browser tabs` shows which session owns each tab, which tabs no session owns, and which were moved by something other than their session. Close only your own session's tab; orphans are the human's to clear with `base-browser tidy`.
 - The dev server is on this machine. Open the web app at the origin it trusts, usually `http://localhost:<web port>`, and always use that same origin: apps that check the request origin reject `127.0.0.1`, and the login cookie belongs to the host it was set on, so a login at `localhost` is invisible at `127.0.0.1`. <!-- Fill in the origin, and name any other local ports an agent could mistake for the app. -->
 - Sign-in for the dev app happens once, by the human through the dashboard; the session persists in the browser profile. Never type credentials yourself unless the human gives you a dev account for it; then fill them from shell variables and never echo them.
 - Refs change when the page re-renders. Take a fresh `snapshot -i` immediately before filling a form and after any navigation; a fill against an old ref can silently do nothing.
@@ -23,5 +24,5 @@ This VM runs one shared headless Chrome (base-browser). Drive it with `agent-bro
 ### Presenting a UI for review
 
 1. `agent-browser --session review open <url>`, then navigate to the exact state to review. If the page must keep running while hidden (HMR, animations, polling), run `agent-browser --session review tab keep live`.
-2. Report: the dashboard link from `base-browser url`, the page and state, and what changed (the `diff snapshot` summary when you have one).
+2. Report: both links from `base-browser url` (the dashboard, and the tabs page, which lists `review` first and flags it if it leaves the parked page), the page and state, and what changed (the `diff snapshot` summary when you have one).
 3. Stop using the `review` session until the human says to resume: no navigation, reload, or input there. The human takes control in the dashboard by selecting the tab and enabling interactive mode.

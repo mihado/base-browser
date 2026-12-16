@@ -4,6 +4,7 @@
 
 CDP_PORT       ?= 9222
 DASHBOARD_PORT ?= 9223
+TABS_PORT      ?= 9224
 # Address the dashboard listens on. Default: the VM's primary IPv4.
 BIND_HOST      ?= $(shell ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<NF;i++) if($$i=="src"){print $$(i+1); exit}}')
 # Name printed by `make url` (e.g. a DNS name for this VM).
@@ -15,18 +16,18 @@ NODE_DIR       ?= $(patsubst %/,%,$(dir $(shell command -v node)))
 STATE_DIR   := $(HOME)/.local/state/base-browser
 PROFILE_DIR := $(STATE_DIR)/profile
 UNIT_DIR    := $(HOME)/.config/systemd/user
-UNITS       := base-browser-chrome.service base-browser-attach.service base-browser-show.service
+UNITS       := base-browser-chrome.service base-browser-attach.service base-browser-show.service base-browser-tabs.service
 BIN         := $(CURDIR)/node_modules/.bin
 AB_CONFIG   := $(HOME)/.agent-browser/config.json
 
-.PHONY: help install check deps units agent-config linger chrome up down restart status url logs tidy tidy-all uninstall
+.PHONY: help install check deps units agent-config linger chrome up down restart status url tabs logs tidy uninstall
 
 help:
 	@echo "make install    check, install pinned CLIs, install + start the systemd user units"
 	@echo "make status     units, CDP and dashboard health (non-zero exit if anything is down)"
-	@echo "make url        dashboard URL, token included"
-	@echo "make tidy       close blank tabs no running agent session owns; safe while agents work"
-	@echo "make tidy-all   close every tab no running agent session owns (DRY=1 to list only)"
+	@echo "make url        dashboard URL (token included) and tabs page URL"
+	@echo "make tabs       each tab's owning agent-browser session; orphans; tabs moved outside their session"
+	@echo "make tidy       list tabs no live agent session owns; CLOSE=1 closes them (never a bound tab)"
 	@echo "make up|down|restart|logs|uninstall"
 	@echo "make chrome     download Playwright's Chromium when the VM has no Chrome (uses sudo for deps)"
 
@@ -52,6 +53,7 @@ units:
 	      -e 's#@DASHBOARD_PORT@#$(DASHBOARD_PORT)#g' -e 's#@BIND_HOST@#$(BIND_HOST)#g' \
 	      -e 's#@PROFILE_DIR@#$(PROFILE_DIR)#g' -e 's#@STATE_DIR@#$(STATE_DIR)#g' \
 	      -e 's#@SESSION@#$(SESSION)#g' -e 's#@NODE_DIR@#$(NODE_DIR)#g' -e 's#@BIN@#$(BIN)#g' \
+	      -e 's#@TABS_PORT@#$(TABS_PORT)#g' -e 's#@REPO@#$(CURDIR)#g' \
 	      systemd/$$u > $(UNIT_DIR)/$$u; \
 	done
 
@@ -87,6 +89,8 @@ status:
 	printf '%-30s %s\n' "cdp 127.0.0.1:$(CDP_PORT)" "$${v:-DOWN}"; [ -n "$$v" ] || ok=1; \
 	for i in 1 2 3 4 5 6 7 8 9 10; do c=$$(curl -s -o /dev/null -w '%{http_code}' http://$(BIND_HOST):$(DASHBOARD_PORT)/); [ $$c = 302 ] && break; sleep 0.5; done; \
 	printf '%-30s %s\n' "dashboard $(BIND_HOST):$(DASHBOARD_PORT)" "$$( [ $$c = 302 ] && echo up || echo DOWN)"; [ $$c = 302 ] || ok=1; \
+	for i in 1 2 3 4 5 6 7 8 9 10; do t=$$(curl -s -o /dev/null -w '%{http_code}' http://$(BIND_HOST):$(TABS_PORT)/); [ $$t = 200 ] && break; sleep 0.5; done; \
+	printf '%-30s %s\n' "tabs page $(BIND_HOST):$(TABS_PORT)" "$$( [ $$t = 200 ] && echo up || echo DOWN)"; [ $$t = 200 ] || ok=1; \
 	exit $$ok
 
 # The dashboard hands its token to any client by redirect; print the resolved URL.
@@ -94,16 +98,17 @@ url:
 	@loc=$$(curl -s -o /dev/null -w '%{redirect_url}' http://$(BIND_HOST):$(DASHBOARD_PORT)/); \
 	[ -n "$$loc" ] || { echo "dashboard not answering on $(BIND_HOST):$(DASHBOARD_PORT); try 'make status'" >&2; exit 1; }; \
 	echo "$$loc" | sed 's#//$(BIND_HOST):#//$(PUBLIC_HOST):#'; \
-	case "$(BIND_HOST)" in 127.*|localhost) echo "loopback only; tunnel first: ssh -NT -L $(DASHBOARD_PORT):localhost:$(DASHBOARD_PORT) <this-vm>" >&2;; esac
+	echo "http://$(PUBLIC_HOST):$(TABS_PORT)/  (tabs page)"; \
+	case "$(BIND_HOST)" in 127.*|localhost) echo "loopback only; tunnel first: ssh -NT -L $(DASHBOARD_PORT):localhost:$(DASHBOARD_PORT) -L $(TABS_PORT):localhost:$(TABS_PORT) <this-vm>" >&2;; esac
 
 logs:
 	journalctl --user $(addprefix -u ,$(UNITS)) -n 100 --no-pager
 
-tidy:
-	@node bin/tidy.mjs $(CDP_PORT) $(if $(DRY),--dry-run)
+tabs:
+	@node bin/tabs.mjs $(CDP_PORT)
 
-tidy-all:
-	@node bin/tidy.mjs $(CDP_PORT) --all $(if $(DRY),--dry-run)
+tidy:
+	@node bin/tidy.mjs $(CDP_PORT) $(if $(CLOSE),--close)
 
 # Keeps the browser profile (logins) in $(PROFILE_DIR).
 uninstall:
