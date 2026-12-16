@@ -10,7 +10,8 @@ This VM runs one shared headless Chrome (base-browser). Drive it with `agent-bro
 
 - Do not launch a browser, install Playwright browsers, or use `playwright-cli`; those belong to base-browser. Do not start or stop Chrome yourself. If the browser misbehaves, run `base-browser status` and report what it says.
 - Always pass `--session <name>`; without it every agent shares one tab. Use `main` for your own work, `review` for a page shown to the human, and `sub-<task>` for each subagent. The same name gets the same tab next time.
-- The dev server is on this machine: open `http://127.0.0.1:<port>` directly.
+- The dev server is on this machine: open the web app at `http://127.0.0.1:<web port>` directly. <!-- Fill in the port, and name any other local ports an agent could mistake for the app. -->
+- Sign-in for the dev app happens once, by the human through the dashboard; the session persists in the browser profile. Never type credentials yourself unless the human gives you a dev account for it.
 - Start with `agent-browser --session <name> open <url>`. Finish with `agent-browser --session <name> close`, which keeps the tab for the next run. Never run `close --all` or `tab <ref>` on another session's tab: they belong to other agents.
 - If a command fails with `tab_gone` (Chrome restarted or someone tidied tabs), run `agent-browser --session <name> tab new <url>` and carry on.
 - To check a UI change: `snapshot -i` before, `diff snapshot` after; report its summary. `diff screenshot --baseline <file>` confirms that something visual changed, but its percentage overstates layout shifts. `diff url <a> <b>` navigates the current tab, so run it only in its own session (`--session diff`), never in `review`.
