@@ -1,0 +1,19 @@
+# Rendered by `make install`; edit the template in the base-browser repo, not this copy.
+[Unit]
+Description=base-browser: headless Chrome, CDP on 127.0.0.1:@CDP_PORT@
+# Re-attach the dashboard session after every Chrome (re)start, crashes included (systemd >= 249).
+Upholds=base-browser-attach.service
+
+[Service]
+# CDP is full control of the browser with no auth: never bind it beyond loopback.
+ExecStart=@CHROME@ --headless=new \
+  --remote-debugging-address=127.0.0.1 --remote-debugging-port=@CDP_PORT@ \
+  --user-data-dir=@PROFILE_DIR@ \
+  --no-first-run --no-default-browser-check --window-size=1280,800 \
+  --disable-renderer-backgrounding \
+  about:blank
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,9 @@
+{
+  "name": "base-browser",
+  "private": true,
+  "description": "Per-VM headless Chrome for dev agents; pinned CLIs, run through the Makefile",
+  "dependencies": {
+    "@playwright/cli": "0.1.26",
+    "agent-browser": "0.45.1"
+  }
+}

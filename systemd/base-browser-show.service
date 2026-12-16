@@ -1,0 +1,19 @@
+# Rendered by `make install`; edit the template in the base-browser repo, not this copy.
+#
+# Anyone who can reach this port gets the access token by redirect and can
+# drive the browser; the bind address is the only access control.
+[Unit]
+Description=base-browser: Playwright dashboard on @BIND_HOST@:@DASHBOARD_PORT@
+Wants=base-browser-attach.service
+After=base-browser-attach.service
+
+[Service]
+Environment=PATH=@NODE_DIR@:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=@STATE_DIR@
+ExecStart=@BIN@/playwright-cli show --port=@DASHBOARD_PORT@ --host=@BIND_HOST@
+# Retries cover the address not existing yet at boot.
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,22 @@
+# Rendered by `make install`; edit the template in the base-browser repo, not this copy.
+#
+# The dashboard lists playwright-cli sessions only, so a standing attached
+# session is what makes Chrome visible there even when no agent is working.
+# Attached sessions never idle out (playwright-cli attach --help).
+[Unit]
+Description=base-browser: standing playwright-cli session for the dashboard
+BindsTo=base-browser-chrome.service
+After=base-browser-chrome.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PATH=@NODE_DIR@:/usr/local/bin:/usr/bin:/bin
+# playwright-cli writes snapshots into its working directory.
+WorkingDirectory=@STATE_DIR@
+ExecStartPre=/bin/sh -c 'for i in $(seq 50); do curl -sf http://127.0.0.1:@CDP_PORT@/json/version >/dev/null && exit 0; sleep 0.2; done; exit 1'
+ExecStart=@BIN@/playwright-cli attach --session=@SESSION@ --cdp=http://127.0.0.1:@CDP_PORT@
+ExecStop=@BIN@/playwright-cli -s=@SESSION@ detach
+
+[Install]
+WantedBy=default.target
