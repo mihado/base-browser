@@ -33,7 +33,7 @@ Re-run `make install` after changing `.env`, pulling this repo, or upgrading Nod
 | `base-browser status` | Units, CDP and dashboard health; non-zero exit if anything is down |
 | `base-browser url` | Dashboard URL with its token (the token changes on every restart), and the tabs page URL |
 | `base-browser tabs` | The tabs page as text |
-| `base-browser tidy` | List tabs no live agent session owns; `CLOSE=1` closes them. Never closes a bound tab; one blank tab stays |
+| `base-browser tidy` | List orphan tabs, tabs parked by closed sessions, and stale sessions (tab gone, idle ≥ `STALE_HOURS`, default 2); `CLOSE=1` closes those tabs and ends those sessions' daemons. Never touches a tab a live session is bound to; one blank tab stays |
 | `base-browser logs` / `restart` / `uninstall` | journald logs; restart all units; remove units and config, keep the profile |
 
 ## Watching and taking over
@@ -63,8 +63,10 @@ The dashboard groups every tab under one session and shows only titles and URLs;
 ## Known issues
 
 - **`tab_gone` after reusing a session name.** After `tab close` + `close`, agent-browser 0.45.1 keeps the dead tab's id and the next `open` under that name fails; Chrome restarts and `tidy` do the same. Recovery is `tab new <url>`. The dev-repo convention avoids the first case by finishing with `close` only, so each session name keeps one tab.
+- **In a `tab_gone` session, some commands still succeed.** `console`, `errors`, their `--clear` forms, `network requests` and `tab list` exit 0 with no tab, while `open`, `set`, `snapshot` and `cookies` fail; a `;` chain hides the failure. The same session also reports tabs other sessions open ("New tab tN opened in the background. Switch to it with `tab tN`"), which a healthy pinned session does not. Agents stop on `tab_gone` and chain with `&&` ([snippet](docs/dev-repo-agents.md)); upstream issue drafted in [docs/upstream-drafts/agent-browser-tab-gone.md](docs/upstream-drafts/agent-browser-tab-gone.md).
+- **A new session's first command opens a tab.** Any first command other than `open` (`get url`, `tab list`, `set viewport`, `console --clear`) creates a blank tab bound to the session; abandoned or closed, it is what turns up as a blank orphan.
 - **Tabs pile up.** `close` keeps a session's tab by design, `tab_gone` recovery binds a fresh tab and leaves the old one, a cancelled subagent never closes, and any command without `--session` gives the default session a tab: 9 tabs for about 4 live sessions after a day in base-stack. The snippet covers what agents can do; `tidy` lists and, with `CLOSE=1`, closes the rest, only ever tabs no live session owns.
-- **Sessions over CDP never idle out**, so a session that ends without `close` keeps a daemon running. The tabs page lists such sessions whose tab is gone.
+- **Sessions over CDP never idle out**, so a session whose tab is gone keeps its daemon until `close`. The tabs page lists them with their idle time; `tidy` ends the ones idle past `STALE_HOURS`. A tab kept by a closed session shows as `parked: <session>`, not orphan: that name's next `open` reuses it.
 - **Logins need ~30 s to reach disk.** A Chrome restart right after a login loses it.
 - **One dashboard per user**, listing every playwright-cli session the user runs. A second `show` exits saying the dashboard is running.
 - **agent-browser warns when Chrome is behind stable.** Update the VM's Chrome (`apt upgrade`), then `base-browser restart`.

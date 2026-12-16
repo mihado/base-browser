@@ -27,7 +27,7 @@ help:
 	@echo "make status     units, CDP and dashboard health (non-zero exit if anything is down)"
 	@echo "make url        dashboard URL (token included) and tabs page URL"
 	@echo "make tabs       each tab's owning agent-browser session; orphans; tabs moved outside their session"
-	@echo "make tidy       list tabs no live agent session owns; CLOSE=1 closes them (never a bound tab)"
+	@echo "make tidy       list orphan/parked tabs and stale sessions (tab gone, idle >= STALE_HOURS=2); CLOSE=1 cleans up"
 	@echo "make up|down|restart|logs|uninstall"
 	@echo "make chrome     download Playwright's Chromium when the VM has no Chrome (uses sudo for deps)"
 
@@ -108,7 +108,7 @@ tabs:
 	@node bin/tabs.mjs $(CDP_PORT)
 
 tidy:
-	@node bin/tidy.mjs $(CDP_PORT) $(if $(CLOSE),--close)
+	@AGENT_BROWSER=$(BIN)/agent-browser node bin/tidy.mjs $(CDP_PORT) $(if $(CLOSE),--close)
 
 # Keeps the browser profile (logins) in $(PROFILE_DIR).
 uninstall:

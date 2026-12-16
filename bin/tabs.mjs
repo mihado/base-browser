@@ -63,15 +63,25 @@ export async function collect(cdpPort) {
     ? readdirSync(socketDir).filter((f) => f.endsWith(".pid")).map((f) => f.slice(0, -4)).filter(isRunning)
     : [];
   const bound = await Promise.all(sessions.map(sessionTab));
+  // A closed session keeps its tab for the name's next `open`: parked, not owned.
+  const parkedBy = new Map();
+  for (const f of socketDir ? readdirSync(socketDir) : []) {
+    const session = f.slice(0, -".target".length);
+    if (!f.endsWith(".target") || sessions.includes(session)) continue;
+    try {
+      parkedBy.set(JSON.parse(read(f)).targetId, session);
+    } catch {}
+  }
   const pages = (await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json()).filter((t) => t.type === "page");
   const tabs = pages.map((t) => {
     const s = bound.find((b) => b.targetId === t.id);
     const moved = Boolean(s?.lastUrl) && s.lastUrl !== t.url;
-    return { targetId: t.id, title: t.title, url: t.url, owner: s?.session ?? null, lastUrl: s?.lastUrl ?? null, lastNav: s?.lastNav ?? null, moved };
+    return { targetId: t.id, title: t.title, url: t.url, owner: s?.session ?? null, parkedBy: s ? null : (parkedBy.get(t.id) ?? null), lastUrl: s?.lastUrl ?? null, lastNav: s?.lastNav ?? null, moved };
   });
   const rank = (t) => (t.owner === "review" ? 0 : t.owner ? 1 : 2);
   tabs.sort((a, b) => rank(a) - rank(b) || String(a.owner).localeCompare(String(b.owner)));
-  const withoutTab = bound.filter((b) => !pages.some((p) => p.id === b.targetId)).map((b) => b.session);
+  // Over CDP a session daemon never idles out, so one whose tab is gone keeps running until `close`.
+  const withoutTab = bound.filter((b) => !pages.some((p) => p.id === b.targetId)).map(({ session, lastNav }) => ({ session, lastNav }));
   return { tabs, withoutTab, sessionsFound: Boolean(socketDir) };
 }
 
@@ -82,17 +92,19 @@ const ago = (d) => {
 };
 // Dev URLs only, but never echo query strings or fragments: they can carry tokens.
 const shortUrl = (u) => (u.startsWith("data:") ? "data:…" : u.replace(/[?#].*$/, ""));
+const who = (t) => (t.owner === "review" ? "★ review" : t.owner ?? (t.parkedBy ? `parked: ${t.parkedBy}` : "ORPHAN"));
+const goneList = (withoutTab) => withoutTab.map((b) => (b.lastNav ? `${b.session} (idle ${ago(b.lastNav).replace(" ago", "")})` : b.session)).join(", ");
 
 function text({ tabs, withoutTab }) {
   const rows = tabs.map((t) => [
-    t.owner === "review" ? "★ review" : (t.owner ?? "ORPHAN"),
+    who(t),
     shortUrl(t.url) || "about:blank",
     t.lastNav ? `navigated ${ago(t.lastNav)}` : "",
     t.moved ? `MOVED by something other than its session: human or app redirect (session last saw: ${shortUrl(t.lastUrl)})` : "",
   ]);
   const w = [0, 1, 2].map((i) => Math.max(...rows.map((r) => r[i].length), 0));
   const lines = rows.map((r) => r.map((c, i) => (i < 3 ? c.padEnd(w[i]) : c)).join("  ").trimEnd());
-  if (withoutTab.length) lines.push(`live sessions whose tab is gone: ${withoutTab.join(", ")}`);
+  if (withoutTab.length) lines.push(`live sessions whose tab is gone: ${goneList(withoutTab)}`);
   return lines.join("\n");
 }
 
@@ -101,16 +113,15 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 function html({ tabs, withoutTab }, dashUrl) {
   const row = (t) => {
     const cls = [t.owner === "review" && "review", !t.owner && "orphan", t.moved && "moved"].filter(Boolean).join(" ");
-    const who = t.owner === "review" ? "★ review" : (t.owner ?? "orphan");
     const note = t.moved ? `moved by something other than its session (the human, or the app redirecting); the session last saw ${esc(shortUrl(t.lastUrl))}` : "";
-    return `<tr class="${cls}"><td>${esc(who)}</td><td>${esc(t.title)}<br><small>${esc(shortUrl(t.url) || "about:blank")}</small></td><td>${t.lastNav ? `navigated ${ago(t.lastNav)}` : ""}</td><td>${note}</td></tr>`;
+    return `<tr class="${cls}"><td>${esc(who(t))}</td><td>${esc(t.title)}<br><small>${esc(shortUrl(t.url) || "about:blank")}</small></td><td>${t.lastNav ? `navigated ${ago(t.lastNav)}` : ""}</td><td>${note}</td></tr>`;
   };
   return `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="5"><title>base-browser tabs</title>
 <style>body{font:14px system-ui,sans-serif;margin:24px;color:#111}table{border-collapse:collapse;width:100%}td,th{padding:8px 10px;border-bottom:1px solid #ddd;text-align:left;vertical-align:top}small{color:#666}
 tr.review{background:#fff6d6;font-weight:600}tr.orphan{color:#888}tr.moved td:last-child{color:#b00020;font-weight:600}</style>
 <h1 style="font-size:18px">Tabs in the shared Chrome <small>· refreshes every 5 s · <a href="${esc(dashUrl)}">open dashboard</a></small></h1>
 <table><tr><th>Session</th><th>Page</th><th>Last navigation by its session</th><th></th></tr>${tabs.map(row).join("")}</table>
-${withoutTab.length ? `<p><small>Live sessions whose tab is gone: ${esc(withoutTab.join(", "))}</small></p>` : ""}`;
+${withoutTab.length ? `<p><small>Live sessions whose tab is gone (<code>base-browser tidy</code> ends idle ones): ${esc(goneList(withoutTab))}</small></p>` : ""}`;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
