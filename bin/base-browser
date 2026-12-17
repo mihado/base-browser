@@ -1,0 +1,3 @@
+#!/bin/sh
+# `base-browser status|url|logs|tidy|...` from any directory: runs this checkout's Makefile.
+exec make --no-print-directory -C "$(dirname "$(readlink -f "$0")")/.." "$@"

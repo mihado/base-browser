@@ -1,0 +1,17 @@
+# Rendered by `make install`; edit the template in the base-browser repo, not this copy.
+#
+# Read-only page listing each tab's owning agent-browser session. Same bind
+# address as the dashboard; it shows page titles and URLs without query strings.
+[Unit]
+Description=base-browser: tabs page on @BIND_HOST@:@TABS_PORT@
+After=base-browser-chrome.service
+
+[Service]
+Environment=PATH=@NODE_DIR@:/usr/local/bin:/usr/bin:/bin
+ExecStart=@NODE_DIR@/node @REPO@/bin/tabs.mjs @CDP_PORT@ --serve @BIND_HOST@ @TABS_PORT@ @DASHBOARD_PORT@
+# Retries cover the address not existing yet at boot.
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

@@ -1,8 +1,21 @@
 # References — every browser tool assessed, one verdict each
 
-Read this before proposing a different tool: each entry holds the verdict and the reason, with upstream links. The live design stays in README.md; this file is the memory. Context for all of it: the agentic loop this pool serves is planner LLM → Jev-style decider → this browser executes; local decision models remove the paid decision API, this pool removes the local browser installs. Measurements and the long-form findings: [survey/2026-10-23.md](survey/2026-10-23.md).
+Read this before proposing a different tool: each entry holds the verdict and the reason, with upstream links. The live design stays in README.md; this file is the memory. Since 2026-12-16 the live design is one browser per dev VM; the shared pool is [deferred](docs/deferred-shared-pool.md), and the pool-era verdicts below stand as written for when it returns. Measurements: [survey/2026-12-16.md](survey/2026-12-16.md) (per-VM kit), [survey/2026-10-23.md](survey/2026-10-23.md) (pool).
 
-## Adopted: the pool
+## Adopted: the per-VM kit
+
+- **Chrome under systemd, CDP on loopback** — **the browser.** A plain `--remote-debugging-port` Chrome, owned by a systemd user unit so it outlives agent sessions and CLI daemons, restarts on crash and starts at boot. No auth and no sessions of its own, which is fine here: CDP never leaves 127.0.0.1, and agent-browser supplies per-agent tabs. Evidence: [survey/2026-12-16.md](survey/2026-12-16.md#the-kit-under-systemd).
+- **playwright-cli** ([microsoft/playwright-cli](https://github.com/microsoft/playwright-cli), Apache-2.0) — **adopted for the human view only.** `show` is a dashboard with live screencast and takeover (URL bar, mouse, keyboard) that lists CDP-attached browsers; a standing `attach` session keeps Chrome listed and never idles out. Not an agent tool here: agent-browser is, and two overlapping browser skills make agents switch between them. Limits: one dashboard per user; no real auth (the token is handed out by redirect, `Host` unchecked), so the bind address is the control. Pinned 0.1.26. Results: [survey/2026-12-16.md](survey/2026-12-16.md#playwright-cli-attach-and-dashboard).
+- **agent-browser** ([vercel-labs/agent-browser](https://github.com/vercel-labs/agent-browser), Apache-2.0) — **adopted: the agents' hands.** Rust CLI and daemon speaking CDP directly, no Playwright underneath. Earns its place over plain Playwright scripts for interactive work: one command per step, `diff snapshot` for a clear before/after summary, `--pin-tab` so main agent and subagents share one Chrome without colliding (`tab_locked` on a takeover attempt), and a WebSocket stream with ack pacing and input injection should a custom viewer be wanted. Its saved flows are experimental: repeatable checks stay Playwright tests. Watch: `tab_gone` when a session name is reused after `tab close` + `close` (0.45.1). Pinned 0.45.1. Results: [survey/2026-12-16.md](survey/2026-12-16.md#agent-browser-against-the-same-chrome).
+
+## Prior art: a browser inside the sandbox
+
+- **wrap desktop image** ([tobi/wrap](https://github.com/tobi/wrap)) — an Arch microVM with Xvfb/XFCE, one persistent Chrome on CDP `127.0.0.1:9222`, and noVNC published loopback-only, so a human can watch, log in, or take over. The same shape as the per-VM kit, one level down: the VM is the job's sandbox instead of a dev VM, and the viewer is a desktop instead of a browser-level dashboard.
+- **microsandbox Playwright example** ([docs](https://docs.microsandbox.dev/examples/browser-automation/playwright)) — headless browser jobs inside a microVM: browser and app under test share the guest's loopback, egress is allowlisted, the VM dies with the job. The official shape for a job verifying its own preview, should jobs move into microVMs.
+
+Both from [PR #1](https://github.com/mihado/base-browser/pull/1). In either, `127.0.0.1` is the guest's own loopback, never the host's.
+
+## Deferred: the shared pool
 
 - **Playwright Chromium container, one per session** ([official Playwright image](https://playwright.dev/docs/docker), Apache-2.0) — **the server.** `mcr.microsoft.com/playwright`, pinned; one container per session, recycled after each; `storageState` per session, a proxy per context, Steel's anti-bot launch flags copied across. Playwright supplies every session feature we need — [the equivalents](survey/2026-10-23.md#playwright-equivalents) — so what is ours to write is the orchestrator: lease, health, recycle, limits, reaping. Sizing waits on measurement.
 
@@ -39,7 +52,7 @@ Read this before proposing a different tool: each entry holds the verdict and th
 - **Skyvern** ([Skyvern-AI/skyvern](https://github.com/Skyvern-AI/skyvern), AGPL-3.0) — an agent platform (workflow engine, vision, queue), heavy and copyleft. Both disqualify it.
 - **Crawl4AI** ([unclecode/crawl4ai](https://github.com/unclecode/crawl4ai), Apache-2.0) — extraction only, no sessions; only if bulk extraction becomes the job itself.
 - **obscura** ([h4ckf0r0day/obscura](https://github.com/h4ckf0r0day/obscura)) — self-benchmarked at 29.7% task success. No.
-- **Raw `--remote-debugging-port` Chrome** — no auth, no sessions, Playwright's lower-fidelity CDP caveats. Fallback only.
+- **Raw `--remote-debugging-port` Chrome as the shared pool** — no auth, no sessions, Playwright's lower-fidelity CDP caveats. Still rejected for a network service; adopted per VM on loopback, where neither gap applies (see Adopted).
 - **Firefox day one** — deferred. Gates verify our own work; if that changes, Playwright's own Firefox build through the same pattern.
 
 ## Fallbacks, never evaluated
