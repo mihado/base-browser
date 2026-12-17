@@ -1,6 +1,6 @@
 # base-browser
 
-One long-lived headless Chrome per dev VM. Agents drive it, you watch and take over from a dashboard, and it keeps running when everyone disconnects: tmux for browsers. Clone it onto a VM, `make install`, paste [the snippet](docs/dev-repo-agents.md) into each dev repo; agents follow the `base-browser` skill.
+One long-lived headless Chrome per dev VM. Agents drive it, you watch and take over from a dashboard, and it keeps running when everyone disconnects: tmux for browsers. Clone it onto a VM and `make install`; agents pick up the rules from the `base-browser` skill in [mihado/agents](https://github.com/mihado/agents).
 
 Status: **in use on one VM.** Verdict per tool: [references.md](references.md), read it before proposing another. Measurements: [survey/2026-12-16.md](survey/2026-12-16.md). The shared-pool design is [deferred](docs/deferred-shared-pool.md).
 
